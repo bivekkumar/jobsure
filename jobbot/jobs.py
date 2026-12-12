@@ -12,7 +12,9 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 JOB_LINK_RE = re.compile(r"/j/(?P<slug>[^/]+)-(?P<id>\d+)(?:\.html)?/?$")
 ALLOWED_HOSTS = {"iimjobs.com", "www.iimjobs.com"}  # email links are untrusted
 
-GENERIC_LINK_TEXTS = {"apply", "apply now", "view", "view job", "view details", "details", "read more", "save"}
+GENERIC_LINK_TEXTS = {
+    "apply", "apply now", "view", "view job", "view details", "view more", "details", "read more", "save",
+}
 
 
 @dataclass(frozen=True)
@@ -21,11 +23,17 @@ class Job:
     job_id: str  # a string: keeps leading zeros
     title: str
     url: str  # absolute, without query string or fragment
+    company: str = ""
+    experience: str = ""
+    location: str = ""
 
 
 def parse_job_link(href: str, base_url: str) -> tuple[str, str, str] | None:
     """Return (job_id, slug, clean_url), or None if href is not a job link."""
-    parts = urlsplit(urljoin(base_url, href))
+    try:
+        parts = urlsplit(urljoin(base_url, href))
+    except ValueError:  # malformed link, e.g. "http://[bad"
+        return None
     if parts.scheme not in ("http", "https") or parts.netloc.lower() not in ALLOWED_HOSTS:
         return None
     match = JOB_LINK_RE.search(parts.path)
@@ -44,19 +52,39 @@ def clean_title(texts: list[str], slug: str) -> str:
     return slug.replace("-", " ").title()
 
 
-def merge_links(found: dict, links: list, base_url: str) -> None:
-    """Add (href, text) pairs to `found`, keyed by job ID, in first-seen order."""
-    for href, text in links:
+def split_meta(meta: str) -> tuple[str, str, str]:
+    """Split "Company, experience, city" (middle-dot separated) into three parts, or return blanks.
+
+    Anything without exactly three non-empty parts is left unsplit rather than guessed at.
+    """
+    parts = [part.strip() for part in meta.split("\u00b7")]
+    if len(parts) == 3 and all(parts):
+        return parts[0], parts[1], parts[2]
+    return "", "", ""
+
+
+def merge_links(found: dict, links: list, base_url: str) -> int:
+    """Add (href, text) or (href, text, meta) tuples to `found`, keyed by job ID.
+
+    Keeps first-seen order. Returns how many of the links were job links.
+    """
+    count = 0
+    for href, text, *rest in links:
         parsed = parse_job_link(href, base_url)
         if parsed is None:
             continue
+        count += 1
         job_id, slug, url = parsed
-        entry = found.setdefault(job_id, {"slug": slug, "url": url, "texts": []})
+        entry = found.setdefault(job_id, {"slug": slug, "url": url, "texts": [], "meta": ""})
         entry["texts"].append(text or "")
+        entry["meta"] = entry["meta"] or (rest[0] if rest else "")
+    return count
 
 
 def to_jobs(found: dict, portal: str = "iimjobs") -> list[Job]:
-    return [
-        Job(portal, job_id, clean_title(entry["texts"], entry["slug"]), entry["url"])
-        for job_id, entry in found.items()
-    ]
+    jobs = []
+    for job_id, entry in found.items():
+        company, experience, location = split_meta(entry["meta"])
+        title = clean_title(entry["texts"], entry["slug"])
+        jobs.append(Job(portal, job_id, title, entry["url"], company, experience, location))
+    return jobs

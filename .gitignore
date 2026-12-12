@@ -14,3 +14,7 @@ __pycache__/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Saved emails may hold personal data and login-style tokens: never commit
+*.eml
+*.msg
