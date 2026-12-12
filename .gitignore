@@ -1,0 +1,16 @@
+# Login sessions: never commit or share (the real profile lives in %LOCALAPPDATA%\JobBot)
+browser-profile/
+
+# Local data and secrets
+*.db
+*.csv
+.env
+logs/
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Claude Code local settings
+.claude/settings.local.json
