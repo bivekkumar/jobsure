@@ -1,6 +1,6 @@
 import pytest
 
-from jobbot.jobs import Job, clean_title, merge_links, parse_job_link, to_jobs
+from jobbot.jobs import Job, clean_title, merge_links, parse_apply_link, parse_job_link, to_jobs
 
 BASE = "https://www.iimjobs.com/search/ai"
 JOB = ("1234567", "head-of-ai", "https://www.iimjobs.com/j/head-of-ai-1234567")
@@ -63,3 +63,37 @@ def test_merge_dedupes_by_id_and_keeps_order():
 )
 def test_foreign_links_are_ignored(href):
     assert parse_job_link(href, BASE) is None
+
+
+def test_parse_apply_link_reads_only_the_job_id():
+    href = "https://www.iimjobs.com/one-click-apply?jobId=1234567&jsAuth=SECRET&ref=ab"
+    assert parse_apply_link(href, BASE) == "1234567"
+    assert parse_apply_link("/one-click-apply?jobId=0099", BASE) == "0099"
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "/one-click-apply",
+        "/one-click-apply?jobId=",
+        "/one-click-apply?jobId=abc",
+        "/one-click-apply?jobId=12%2F34",
+        "/one-click-apply?jobId=1&jobId=2",
+        "/one-click-apply?jobId=1234567890123",
+        "/one-click-apply?jobId=\u0663\u0664",
+        "/elsewhere?jobId=123",
+        "https://evil.example/one-click-apply?jobId=123",
+        "javascript://www.iimjobs.com/one-click-apply?jobId=123",
+        "http://[bad",
+    ],
+)
+def test_parse_apply_link_rejects(href):
+    assert parse_apply_link(href, BASE) is None
+
+
+def test_apply_link_job_gets_its_page_url_when_a_job_link_arrives_later():
+    found = {}
+    merge_links(found, [("/one-click-apply?jobId=7&jsAuth=SECRET", "Head of AI")], BASE)
+    assert to_jobs(found) == [Job("iimjobs", "7", "Head of AI", None)]
+    merge_links(found, [("/j/head-of-ai-7", "")], BASE)
+    assert to_jobs(found) == [Job("iimjobs", "7", "Head of AI", "https://www.iimjobs.com/j/head-of-ai-7")]

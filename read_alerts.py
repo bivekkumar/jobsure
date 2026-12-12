@@ -38,7 +38,7 @@ def main() -> int:
         print(f"{number:3}. [{job.job_id}] {job.title}")
         if details:
             print(f"       {details}")
-        print(f"       {job.url}")
+        print(f"       {job.url or '(no job-page link in the emails; open it from the email)'}")
 
     for name, reason in result.skipped:
         print(f"Skipped {name}: {reason}", file=sys.stderr)

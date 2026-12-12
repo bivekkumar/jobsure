@@ -28,11 +28,19 @@ def card(slug: str, job_id: int, title: str, meta: str, star: bool = False) -> s
     )
 
 
-EXTRA_LINKS = (
-    f'<a href="{tracked("https://www.iimjobs.com/one-click-apply?jobId=1&jsAuth=SECRET-TOKEN")}">Apply Now</a>'
+NOISE_LINKS = (
     f'<a href="{tracked("https://www.iimjobs.com/email-unsubscribe?encKey=SECRET-KEY")}">unsubscribe</a>'
     f'<a href="{tracked("https://www.iimjobs.com/jobfeed/")}">See All Matching Jobs</a>'
 )
+
+
+def apply_link(job_id: int, text: str = "Apply Now") -> str:
+    url = f"https://www.iimjobs.com/one-click-apply?jobId={job_id}&jsAuth=SECRET-TOKEN&ref=ab"
+    return f'<a href="{tracked(url)}">{text}</a>'
+
+
+# like the real emails: an apply link for the first job, plus unsubscribe and feed links
+EXTRA_LINKS = apply_link(1001) + NOISE_LINKS
 
 CARD_A = card("acme-product-manager", 1001, "Product Manager", "Acme Corp &nbsp;\u00b7&nbsp; 8-12 Yrs &nbsp;\u00b7&nbsp; Mumbai", star=True)
 CARD_B = card("globex-head-of-ai", 1002, "Head of AI", "Globex &nbsp;\u00b7&nbsp; 10-15 Yrs &nbsp;\u00b7&nbsp; Bangalore")
@@ -71,7 +79,7 @@ def test_unwrap_redirect():
 def test_reads_jobs_with_title_company_experience_and_location(tmp_path):
     path = save(tmp_path, "a.eml", CARD_A + CARD_B + EXTRA_LINKS)
     email = read_alert(path)
-    assert email.job_links == 4  # image link + title link for each of 2 jobs
+    assert email.job_links == 5  # image + title link for each of 2 jobs, plus job 1001's apply link
     assert list(email.found) == ["1001", "1002"]
 
 
@@ -141,7 +149,7 @@ def test_skips_wrong_sender_no_html_garbage_and_oversize(tmp_path, monkeypatch):
 
 
 def test_email_without_jobs_is_reported(tmp_path):
-    save(tmp_path, "empty.eml", EXTRA_LINKS)
+    save(tmp_path, "empty.eml", NOISE_LINKS)
     result = read_folder(tmp_path)
     assert result.jobs == [] and result.empty == ["empty.eml"]
 
@@ -150,3 +158,21 @@ def test_split_meta():
     assert split_meta("Acme \u00b7 8-12 Yrs \u00b7 Mumbai") == ("Acme", "8-12 Yrs", "Mumbai")
     assert split_meta("Acme \u00b7 Mumbai") == ("", "", "")
     assert split_meta("") == ("", "", "")
+
+
+def test_single_job_email_uses_the_apply_link_id_and_has_no_url(tmp_path):
+    # like the real "New Job | <company>" email: the title and "Apply Now" are all apply links
+    save(tmp_path, "single.eml", apply_link(1002, "Head of AI") + apply_link(1002) + apply_link(1002) + NOISE_LINKS)
+    result = read_folder(tmp_path)
+    assert result.jobs == [Job("iimjobs", "1002", "Head of AI", None)]
+    assert result.job_links == 3 and result.empty == []
+    assert "SECRET" not in repr(result)
+
+
+def test_single_job_email_and_digest_email_merge_into_one_job(tmp_path):
+    save(tmp_path, "a_single.eml", apply_link(1002, "Head of AI") + NOISE_LINKS, date="Fri, 11 Dec 2026 09:00:00 +0530")
+    save(tmp_path, "b_digest.eml", CARD_B + CARD_C, date="Fri, 11 Dec 2026 17:00:00 +0530")
+    jobs = read_folder(tmp_path).jobs
+    assert [job.job_id for job in jobs] == ["1002", "1003"]
+    assert jobs[0] == Job("iimjobs", "1002", "Head of AI", "https://www.iimjobs.com/j/globex-head-of-ai-1002",
+                          "Globex", "10-15 Yrs", "Bangalore")

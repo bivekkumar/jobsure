@@ -8,8 +8,10 @@ What the first real iimjobs alert showed (Dec 2026):
 - every link is wrapped in a tracker, https://cm.iimjobs.com/?redirect=<real URL>&data=...;
   the real URL is in `redirect`, so it can be read without contacting the tracker;
 - each job is an <a> with two <p> lines: the title, then "Company, Experience, City" separated by middle dots;
-- the "Apply Now" and unsubscribe links carry long login-style tokens. They are not job
-  links, so they are dropped here and must never be printed or stored.
+- the "Apply Now" and unsubscribe links carry long login-style tokens: never print or store
+  them. Unsubscribe is dropped. A single-job email has no job-page link, only an apply link,
+  so just its numeric `jobId` is read (see jobs.parse_apply_link) and the job is listed
+  without a URL.
 """
 
 import unicodedata
@@ -162,7 +164,9 @@ def read_alert(path: Path) -> AlertEmail:
 
 def _merge_found(into: dict, other: dict) -> None:
     for job_id, entry in other.items():
-        mine = into.setdefault(job_id, {"slug": entry["slug"], "url": entry["url"], "texts": [], "meta": ""})
+        mine = into.setdefault(job_id, {"slug": "", "url": "", "texts": [], "meta": ""})
+        mine["slug"] = mine["slug"] or entry["slug"]
+        mine["url"] = mine["url"] or entry["url"]
         mine["texts"].extend(entry["texts"])
         mine["meta"] = mine["meta"] or entry["meta"]
 
