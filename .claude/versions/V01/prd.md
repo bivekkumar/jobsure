@@ -23,11 +23,11 @@ JobBot is a personal tool that finds fresh senior AI product roles on iimjobs an
 
 The only user is me, running JobBot on my own laptop with my own logged-in accounts. Five principles guide every build decision:
 
-1. **I approve every application.** On both portals, clicking Apply sends my profile immediately. So JobBot finds, ranks, and opens jobs, but I confirm each apply.
+1. **I approve every application.** On both portals, clicking Apply sends my profile immediately. So JobBot finds and ranks jobs and opens job links in my normal browser, but I apply by hand and record the result.
 2. **Fit beats volume.** At director level, 10 well-matched applications a week beat 100 random ones.
-3. **Browse like a person.** Pause a few seconds between pages, cap applications at about 15 a day, and never run in parallel. This protects my accounts.
+3. **The script never acts on the portals.** No fetching pages, no clicking, and no Playwright, on iimjobs or hirist. It may only open a job link in my normal browser. I cap applications at about 15 a day.
 4. **Each step works on its own.** Every phase ends with something I can use, even if I stop there.
-5. **Store data locally.** My login session, CV, and tracker stay on my laptop.
+5. **Store data locally.** My CV, tracker, and mailbox token stay on my laptop. The one exception is AI scoring, which sends the job text and a short profile with no contact details to the Claude API.
 
 ## Scope for version 1
 
@@ -35,10 +35,10 @@ Version 1 covers iimjobs and hirist only. Both run on the same platform: every j
 
 | In version 1 | Not in version 1 |
 | --- | --- |
-| Reading my saved search pages on iimjobs and hirist | LinkedIn, Naukri, Bayt, GulfTalent, company career sites |
+| Reading job alert emails from iimjobs, then hirist | LinkedIn, Naukri, Bayt, GulfTalent, company career sites |
 | Saving jobs to a local tracker without duplicates | Applying with no human confirmation |
 | Scoring fit by keywords, then with AI | Writing a custom CV for each job |
-| Assisted apply: open the job, I confirm, the tool clicks Apply | Answering recruiter chats or messages |
+| Assisted apply: the tool opens the job link, I apply by hand, it records the result | Answering recruiter chats or messages |
 | A daily scheduled run and a summary of new matches | A web dashboard or mobile app |
 
 ## Step-by-step build plan
@@ -48,23 +48,20 @@ The build runs in 8 phases, about 1 evening each, so about 2 to 3 weeks at an ev
 ### Phase 0 — Watch myself do it by hand
 
 - **Goal:** Understand the real flow before automating it.
-- **Do:** Apply to 3 jobs on iimjobs and 2 on hirist by hand. Note every click, what Apply does (one click or a form), any screening questions, and how long each takes. Install Python, VS Code, and Playwright.
+- **Do:** Apply to 3 jobs on iimjobs and 2 on hirist by hand. Note every click, what Apply does (one click or a form), any screening questions, and how long each takes. Install Python and VS Code.
 - **Learn:** How the portals behave, and the basics of a Python setup.
-- **Done when:** I have one page of notes on the apply flow, and `playwright --version` runs.
+- **Done when:** I have one page of notes on the apply flow, and `python --version` runs.
 
-### Phase 1 — Open the portal already logged in
+### Phase 1 — Open the portal already logged in (retired)
 
-- **Goal:** A script that opens Chrome with my iimjobs session saved.
-- **Build:** A persistent browser profile. The first time, I log in by hand; after that, the script reuses the session.
-- **Learn:** Browser contexts, and why saving the session beats storing a password.
-- **Done when:** I close and rerun the script, and I'm still logged in.
+Retired on Dec 14, 2026: the script no longer uses Playwright or a logged-in session on either portal. This phase was built before that decision. TBD: whether to delete its code and saved browser profile.
 
-### Phase 2 — Read one search page
+### Phase 2 — Read job alert emails
 
-- **Goal:** Turn a search results page into a list of jobs.
-- **Build:** Open my saved search URL, scroll to load more, collect every link containing `/j/`, and pull out the title and job ID.
-- **Learn:** Selectors, waiting for pages to load, and inspecting a page with Chrome DevTools.
-- **Done when:** The script prints 20 or more jobs that match what I see on screen.
+- **Goal:** Turn iimjobs job alert emails into one list of jobs, without the script ever contacting the iimjobs website.
+- **Build:** Turn on iimjobs job alerts for my searches. Save each alert email from my inbox by hand as a `.eml` file into a local folder outside OneDrive and git (`%LOCALAPPDATA%\JobBot\inbox\iimjobs`). A script reads every saved email, picks out each job's title and link, pulls out the job ID if the email has one, removes duplicates across emails, and prints the list. This reading step never opens, follows or resolves any link. The email format is not known yet, so the first step is to set up alerts and study one real email. Saving by hand is replaced by read-only mailbox access in Phase 7.
+- **Learn:** How an email file is built (headers, MIME parts, HTML and plain text), reading HTML with Python's standard library, and treating outside content as untrusted input.
+- **Done when:** From alert emails saved over a few days, the script prints 20 or more different jobs; for 3 of those emails, every job I see in the email appears exactly once in the printed list and nothing else does; and the run makes no network requests.
 
 ### Phase 3 — Remember what I've seen
 
@@ -76,44 +73,44 @@ The build runs in 8 phases, about 1 evening each, so about 2 to 3 weeks at an ev
 ### Phase 4 — Score the fit
 
 - **Goal:** Rank jobs so the best 5 to 10 rise to the top.
-- **Build:** Open each new job and read its description. Version A: keyword rules (boost words such as AI, Head of Product, team; reject words such as associate or 1-3 years). Version B: send the description and my profile to the Claude API, which returns a score from 1 to 10 and a one-line reason.
+- **Build:** Score in two stages. Stage 1 scores every new job on the fields in the alert email, using keyword rules (boost words such as AI, Head of Product, team; reject words such as associate or 1-3 years). Stage 2: for the top 5 to 10 only, I save the job descriptions by hand, and the Claude API scores each description against a short profile with no contact details, returning a score from 1 to 10 and a one-line reason.
 - **Learn:** Prompt design for scoring, and comparing a simple rule with an AI model.
 - **Done when:** Over 30 jobs, the top 10 by score match my own top 10 at least 7 times.
 
 ### Phase 5 — Assisted apply
 
 - **Goal:** Go from a shortlist to an application in about 1 minute per job.
-- **Build:** Open each shortlisted job, show its score and reason, and ask "Apply? y/n/later". On yes, click Apply, pause so I can answer any screening questions, then mark the job as applied with the date. Stop at the daily limit.
-- **Learn:** Clicking and filling forms reliably, and putting a human check inside a script.
+- **Build:** Show each shortlisted job's score and reason. When I choose it, open its link in my normal browser. I apply by hand, then record "y/n/later" in the tool, which saves the status and date. Stop at the daily limit.
+- **Learn:** Putting a human check inside a script, and recording results reliably.
 - **Done when:** I apply to 5 real jobs this way, and the tracker shows all 5 correctly.
 
 ### Phase 6 — Add hirist
 
 - **Goal:** The same flow on the second portal.
-- **Build:** Move the site-specific values (home URL, search URLs, link pattern, Apply button text) into a config file, then add hirist as a second entry.
+- **Build:** Move the site-specific values (such as alert sender address, link pattern, and inbox folder) into a config file, then add hirist as a second entry.
 - **Learn:** Separating settings from code, which makes adding a portal a config change.
 - **Done when:** One run collects, scores, and lists jobs from both portals.
 
 ### Phase 7 — Run it every morning
 
 - **Goal:** Have the shortlist ready before I sit down.
-- **Build:** Schedule the collect and score steps for 8:30 am with cron or Windows Task Scheduler, then send a summary of new matches (a file, an email, or a Telegram message). Apply stays manual.
-- **Learn:** Scheduling, logging, and handling failures when a page changes.
+- **Build:** Add read-only mailbox access that fetches only the job alert emails. Schedule intake and stage 1 scoring for 8:30 am with cron or Windows Task Scheduler, then send a summary of new matches (a file, an email, or a Telegram message). Saving descriptions, stage 2, and applying stay manual.
+- **Learn:** Scheduling, logging, and handling failures when the mailbox or email format changes.
 - **Done when:** 5 mornings in a row, a summary arrives without my doing anything.
 
 ## Tech stack and architecture
 
 &#91;embedded content: JobBot flow · 4 automatic steps, 4 with me\]
 
-The top row runs unattended each morning. The bottom row runs only while I'm at the laptop, and nothing is sent without my yes.
+The top row runs unattended each morning. The bottom row runs only while I'm at the laptop, and I apply by hand.
 
 | Part | Choice | Why |
 | --- | --- | --- |
 | Language | Python 3.11 or newer | Easy to read, with the largest set of tutorials |
-| Browser control | Playwright | Waits for pages to load by itself and keeps my login session |
+| Mailbox access | Read-only, alert emails only | A summary can be ready before I sit down |
 | Tracker | SQLite, with CSV export | One file, no server, opens in Excel |
 | Settings | One YAML config file | Change searches and keywords without editing code |
-| Scoring | Keyword rules first, then the Claude API | Start free and simple, then upgrade |
+| Scoring | Keyword rules on email fields, then the Claude API on saved descriptions | Start free and simple, and use AI only on the top jobs |
 | Scheduler | cron (Mac) or Task Scheduler (Windows) | Built into the operating system |
 | Daily summary | Email or Telegram bot | Shortlist arrives on my phone |
 
@@ -123,14 +120,13 @@ The biggest risk is losing access to my accounts. Every other risk can be fixed 
 
 | Risk | What happens | Guardrail |
 | --- | --- | --- |
-| Portal flags automated use | Account restricted mid-search | Human-paced delays, about 15 applies a day, one browser at a time, no headless mode |
-| One-click Apply sends by mistake | An application goes to a poor-fit role | The tool clicks Apply only after I type "y" for that job |
-| Page layout changes | The script finds 0 jobs or can't find Apply | Match on link patterns and button text rather than fragile selectors; alert me when a run finds 0 jobs |
+| Portal flags automated use | Account restricted mid-search | The script never fetches or clicks on a portal; I apply by hand |
+| Alert email format changes | The script finds 0 jobs | Match on link patterns rather than fragile layout; alert me when a run finds 0 jobs |
 | AI scores misjudge fit | Good roles are buried or bad ones pushed up | Store the reason with each score; check scores against my own picks every few weeks |
 | Stale profile or CV on the portal | One-click apply sends an old CV | Update both portal profiles in Phase 0, and again whenever my CV changes |
-| Login session leaks | Someone else uses my accounts | Keep the browser profile folder on my laptop only; never upload or share it |
+| Mailbox token leaks | Someone else reads my email | Read-only access; keep the token outside OneDrive and git |
 
-I should also read the iimjobs and hirist terms of use before Phase 5. Many job portals restrict automated access, and the human-confirmed design is meant to stay on the safe side of that.
+I read the iimjobs terms of use on Dec 10, 2026. I should read the hirist terms before Phase 6.
 
 ## Success metrics
 
@@ -151,8 +147,23 @@ JobBot succeeds if it saves time and produces interviews, not if it sends many a
 
 - [ ] Which exact searches to save on each portal: titles, experience band, locations, posted within 1 or 3 days?
 - [ ] Will I run this on Windows or Mac? That decides the scheduler in Phase 7.
-- [ ] Do I want an Anthropic API key for Phase 4B, or stay with keyword scoring for now?
 - [ ] Where should the daily summary go: a file, email, or Telegram?
+
+**Raised by the Dec 10 and Dec 14 decisions**
+
+- [ ] Do hirist's terms allow the same approach, and what do its alert emails look like? Check before Phase 6.
+- [ ] Should Phase 1's code and saved browser profile be deleted?
+- [ ] Which mail provider and protocol does Phase 7 use?
+- [ ] Alert links may be tracking redirects or carry login tokens. What does the tracker store so a job can be opened later?
+- [ ] The Phase 4 test needs 30 jobs, but stage 2 scores only the top 5 to 10. Which stage must pass it?
+
+## Decisions
+
+- **Dec 10, 2026:** Phase 2 reads iimjobs job alert emails that I save by hand, instead of reading search pages, and the script makes no requests to iimjobs. The iimjobs terms of use exclude robots that crawl or scrape the site.
+- **Dec 14, 2026:** The script may open a job link in my normal browser. It does no fetching, clicking, or Playwright on iimjobs or hirist. I apply by hand and record the result. Phase 1 is retired.
+- **Dec 14, 2026:** Scoring has two stages: email fields first, then AI scoring of descriptions I save by hand for the top 5 to 10.
+- **Dec 14, 2026:** The script gets read-only mailbox access for alert emails, so a summary can be ready before I sit down.
+- **Dec 14, 2026:** AI scoring may send job text and a short profile with no contact details to the Claude API.
 
 **Ideas for after version 1**
 
